@@ -16,8 +16,9 @@ from stage_02 import STAGE_02_LESSONS
 from stage_03 import STAGE_03_LESSONS
 from stage_04 import STAGE_04_LESSONS
 from stage_05 import STAGE_05_LESSONS
+from stage_06 import STAGE_06_LESSONS
 
-AUTHORED_LESSONS = {**STAGE_00_LESSONS, **STAGE_01_LESSONS, **STAGE_02_LESSONS, **STAGE_03_LESSONS, **STAGE_04_LESSONS, **STAGE_05_LESSONS}
+AUTHORED_LESSONS = {**STAGE_00_LESSONS, **STAGE_01_LESSONS, **STAGE_02_LESSONS, **STAGE_03_LESSONS, **STAGE_04_LESSONS, **STAGE_05_LESSONS, **STAGE_06_LESSONS}
 
 BASE_DIR = Path('/home/hareeshwar/.gemini/antigravity/scratch/verificationguide-dark')
 WB_DIR = BASE_DIR / 'workbench'
@@ -282,15 +283,15 @@ def render_page_shell(title: str, root: str, lesson_code: str, main_html: str, t
   <title>{html.escape(title)} — UVM Workbench</title>
   {THEME_INIT}
   {FONTS_HEAD}
-  <link rel="stylesheet" href="{root}assets/workbench.css?v=wb8" />
+  <link rel="stylesheet" href="{root}assets/workbench.css?v=wb9" />
 </head>
 <body data-root="{root}" data-lesson="{lesson_code}" data-total="{len(ALL_LESSONS)}">
   {build_topbar(root, is_dashboard=is_dashboard)}
   {body_layout}
   {build_shared_overlays()}
-  <script src="{root}assets/search-index.js?v=wb8"></script>
-  <script src="{root}assets/workbench.js?v=wb8"></script>
-  <script src="{root}assets/vivado-workbench.js?v=wb8"></script>
+  <script src="{root}assets/search-index.js?v=wb9"></script>
+  <script src="{root}assets/workbench.js?v=wb9"></script>
+  <script src="{root}assets/vivado-workbench.js?v=wb9"></script>
 </body>
 </html>'''
 
@@ -399,6 +400,7 @@ def render_authored_lesson(l: dict, data: dict, root: str, prev_l: dict | None, 
         '03': 'Verified Stage 03 checking bundle: sync_fifo.sv (frozen) + fifo_if.sv (drv_cb/mon_cb) + stage03_pkg.sv + tb_top.sv (28 pushes/28 pops, 8 simul, 100.00% cov, 20ns drain).',
         '04': 'Verified Stage 04 multi-test bundle: sync_fifo.sv (frozen) + fifo_if.sv + stage04_pkg.sv + tb_top.sv (run +UVM_TESTNAME=fifo_base_test | fifo_override_test | fifo_passive_test).',
         '05': 'Verified Stage 05 real-chip bundle: sync_fifo.sv (frozen, CSR idle) + fifo_if.sv (rst_cb + 5 concurrent SVAs) + stage05_pkg.sv + tb_top.sv (run +UVM_TESTNAME=fifo_reset_test | fifo_cb_test).',
+        '06': 'Verified Stage 06 RAL bundle: sync_fifo.sv (frozen, CSR active!) + fifo_if.sv (csr_drv_cb/csr_mon_cb) + stage06_pkg.sv + tb_top.sv (run +UVM_TESTNAME=fifo_ral_test | fifo_ral_seq_test | fifo_ral_bd_probe_test).',
     }
     bundle_info = bundle_map.get(stage_num, f'Verified Stage {stage_num} bundle.')
 
@@ -780,10 +782,20 @@ def main():
             },
             {
                 'num': '06',
-                'summary': 'Scheduled for Phase 4 — activates the Sync FIFO CSR register map (0x0 CTRL, 0x4 STATUS, 0x8 WATERMARK, 0xC VERSION) with a full RAL model, adapter, and predictor.',
+                'summary': 'Register Abstraction Layer (RAL): activates frozen sync_fifo.sv CSR ports (0x0 CTRL, 0x4 STATUS, 0x8 WATERMARK, 0xC VERSION) with csr_agent, adapter, explicit uvm_reg_predictor, built-in hw_reset/bit_bash seqs, and real CSR-to-FIFO hardware proofs. sync_fifo.sv frozen.',
                 'files': [
-                    {'path': 'rtl/sync_fifo.sv', 'status': 'same', 'snippet': '// Frozen contract — CSR ports become active in Stage 06.'},
-                    {'path': 'fifo_ral_pkg.sv', 'status': 'add', 'snippet': '+ // Scheduled for Phase 4 (Stage 06)'},
+                    {'path': 'rtl/sync_fifo.sv', 'status': 'same', 'snippet': '// Frozen contract — CSR ports now driven live (SHA-256 unchanged from Stage 01).'},
+                    {'path': 'fifo_if.sv', 'status': 'mod', 'snippet': '+ // Added csr_drv_cb + csr_mon_cb (csr_* moved out of drv_cb)\n+ // Updated p_pop_valid_implies_not_empty: (pop_valid |-> !empty) holds with CTRL.en=0'},
+                    {'path': 'stage06_pkg.sv', 'status': 'add', 'snippet': prefix_plus(read_rel('stages_rtl/stage_06/stage06_pkg.sv'), 100)},
+                    {'path': 'tb_top.sv', 'status': 'mod', 'snippet': '- import stage05_pkg::*;\n+ import stage06_pkg::*;\n- run_test("fifo_reset_test");\n+ run_test("fifo_ral_test");'},
+                ],
+            },
+            {
+                'num': '07',
+                'summary': 'Scheduled for Phase 4 — UVM base-class internals, phase graph/domains, memory/perf profiling, coverage closure, vacuity, and recall checks.',
+                'files': [
+                    {'path': 'rtl/sync_fifo.sv', 'status': 'same', 'snippet': '// Frozen contract — final regression & closure.'},
+                    {'path': 'stage07_pkg.sv', 'status': 'add', 'snippet': '+ // Scheduled for Phase 4 (Stage 07)'},
                 ],
             },
         ]
@@ -822,6 +834,12 @@ def main():
             {'name': 'stage05_pkg.sv', 'content': read_rel('stages_rtl/stage_05/stage05_pkg.sv')},
             {'name': 'tb_top.sv', 'content': read_rel('stages_rtl/stage_05/tb_top.sv')},
         ],
+        'stage-06': [
+            {'name': 'sync_fifo.sv', 'content': read_rel('rtl/sync_fifo.sv')},
+            {'name': 'fifo_if.sv', 'content': read_rel('stages_rtl/stage_06/fifo_if.sv')},
+            {'name': 'stage06_pkg.sv', 'content': read_rel('stages_rtl/stage_06/stage06_pkg.sv')},
+            {'name': 'tb_top.sv', 'content': read_rel('stages_rtl/stage_06/tb_top.sv')},
+        ],
     }
     (assets_dst / 'search-index.js').write_text(
         'window.WB_SEARCH_INDEX = ' + json.dumps(search_items, ensure_ascii=False) + ';\n'
@@ -835,7 +853,7 @@ def main():
     for s in STAGES:
         codes = ','.join(l['code'] for l in s['lessons'])
         first_slug = s['lessons'][0]['slug']
-        is_live = s['num'] in ('00', '01', '02', '03', '04', '05')
+        is_live = s['num'] in ('00', '01', '02', '03', '04', '05', '06')
         tag_cls = 'sr-tag ready' if is_live else 'sr-tag'
         tag_lbl = 'Live · XSIM' if is_live else s['phase']
         stage_rows.append(
@@ -853,7 +871,7 @@ def main():
     <div>
       <p class="dash-kicker">Personal UVM 1.2 Study Workbench · Vivado Simulator v2025.2</p>
       <h1>Curriculum Dashboard</h1>
-      <p class="dash-sub">8 dependency-true stages · 32 lessons evolving around one frozen Synchronous FIFO + CSR DUT. Stages 00–05 are live and verified on Vivado Simulator v2025.2.</p>
+      <p class="dash-sub">8 dependency-true stages · 32 lessons evolving around one frozen Synchronous FIFO + CSR DUT. Stages 00–06 are live and verified on Vivado Simulator v2025.2.</p>
     </div>
     <div class="dash-actions">
       <a class="btn-accent" href="components-preview/index.html">Inspect UI Components {ICO_ARROW_R}</a>
@@ -999,7 +1017,7 @@ def main():
         )
 
     print(f'WORKBENCH BUILD COMPLETE!')
-    print(f'  Live authored stages: 00–05 ({len(AUTHORED_LESSONS)} lessons)')
+    print(f'  Live authored stages: 00–06 ({len(AUTHORED_LESSONS)} lessons)')
     print(f'  Dashboard: site/index.html')
     print(f'  Component Preview: site/components-preview/index.html')
     print(f'  Total lesson routes: {len(ALL_LESSONS)} (Stages 00–07)')
