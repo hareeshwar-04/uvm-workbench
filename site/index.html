@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Curriculum Dashboard — UVM Workbench</title>
+  <script>(function(){try{var t=localStorage.getItem('uvm_wb_theme');document.documentElement.setAttribute('data-theme',t==='light'?'light':'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/workbench.css?v=wb8" />
+</head>
+<body data-root="" data-lesson="dashboard" data-total="32">
+  <header class="topbar">
+  <div class="topbar-inner">
+    
+    <a class="wb-brand" href="index.html">
+      <span class="wb-monogram">UV</span>
+      <span class="wb-title">UVM Workbench</span>
+      <span class="wb-sub">Sync FIFO Edition</span>
+    </a>
+    <a class="tb-btn" href="components-preview/index.html"><span class="lbl">UI Preview</span></a>
+    <div class="topbar-spacer"></div>
+    <button class="tb-btn search-btn" type="button" data-open-search aria-label="Command palette">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="s-label">Search concepts...</span><span class="kbd">Ctrl K</span>
+    </button>
+    <button class="tb-btn" type="button" data-open-evo title="Open DUT Evolution Diff Drawer">
+      <svg class="ico ico-xs" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a2 2 0 0 1 2 2v7.5"/></svg><span class="lbl">DUT Diff</span>
+    </button>
+    <button class="tb-btn" type="button" data-open-xsim title="Open local Vivado XSIM Lab">
+      <span class="vw-status-dot" id="hdr-vw-dot"></span><span class="lbl" id="hdr-vw-lbl">XSIM</span>
+    </button>
+    <button class="tb-btn tb-icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    
+  </div>
+  <div class="read-progress" id="read-progress"></div>
+</header>
+  <main><div class="dash-wrap">
+  <div class="dash-head">
+    <div>
+      <p class="dash-kicker">Personal UVM 1.2 Study Workbench · Vivado Simulator v2025.2</p>
+      <h1>Curriculum Dashboard</h1>
+      <p class="dash-sub">8 dependency-true stages · 32 lessons evolving around one frozen Synchronous FIFO + CSR DUT. Stages 00–05 are live and verified on Vivado Simulator v2025.2.</p>
+    </div>
+    <div class="dash-actions">
+      <a class="btn-accent" href="components-preview/index.html">Inspect UI Components <svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></a>
+      <button class="btn-outline" type="button" data-open-evo><svg class="ico ico-xs" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a2 2 0 0 1 2 2v7.5"/></svg> DUT Evolution</button>
+    </div>
+  </div>
+
+  <section class="mastery-ledger" aria-label="Personal mastery summary">
+    <div class="m-cell"><span class="m-val" id="stat-total">32</span><span class="m-lbl">Lessons</span></div>
+    <div class="m-cell"><span class="m-val" id="stat-unseen">32</span><span class="m-lbl">Unseen</span></div>
+    <div class="m-cell"><span class="m-val c-read" id="stat-read">0</span><span class="m-lbl">Read</span></div>
+    <div class="m-cell"><span class="m-val c-sim" id="stat-sim">0</span><span class="m-lbl">Simulated</span></div>
+    <div class="m-cell"><span class="m-val c-rev" id="stat-review">0</span><span class="m-lbl">Needs Review</span></div>
+  </section>
+
+  <section class="dash-strip">
+    <div class="strip-panel" id="continue-card">
+      <div class="strip-kicker">Continue Where You Left Off</div>
+      <h2 class="strip-title" id="continue-title">00.01 — Why Plain SV Collapses at Scale</h2>
+      <p class="strip-desc" id="continue-desc">Start at Stage 00 or explore the live Phase 2 Component Preview to test diffs, steppers, debug cards, and Vivado XSIM.</p>
+      <a class="btn-outline" id="continue-link" href="stage-00/sv-breaking-point/index.html">Open Lesson <svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></a>
+    </div>
+    <div class="strip-panel">
+      <div class="strip-kicker">Needs Review Queue</div>
+      <ul class="review-list" id="review-queue-list"></ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="stage-sec-head">
+      <h2>Stages 00–07</h2>
+      <span>32 Lessons · 87/87 legacy Verification Guide topics mapped</span>
+    </div>
+    <div class="stage-table"><a class="stage-row" href="stage-00/sv-breaking-point/index.html"><span class="sr-num">00</span><div class="sr-main"><h3>The SV Breaking Point &amp; Day-1 Visibility</h3><p>Establish why plain SV testbenches break down and stand up structured UVM reporting before writing a single DUT pin toggle.</p></div><div class="sr-dut">No DUT driven yet — architecture and visibility only</div><span class="sr-tag ready">Live · XSIM</span><span class="sr-prog" data-stage-codes="00.01,00.02,00.03,00.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a><a class="stage-row" href="stage-01/minimal-factory/index.html"><span class="sr-num">01</span><div class="sr-main"><h3>Minimal Live Loop</h3><p>Drive the first clean pin toggles into the Synchronous FIFO (CSR tied idle) with zero magic lines and test-owned objections.</p></div><div class="sr-dut">Sync FIFO instantiated · CSR inputs tied idle</div><span class="sr-tag ready">Live · XSIM</span><span class="sr-prog" data-stage-codes="01.01,01.02,01.03,01.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a><a class="stage-row" href="stage-02/transactions-without-field-macros/index.html"><span class="sr-num">02</span><div class="sr-main"><h3>The Stimulus Engine</h3><p>Decouple stimulus intent from pin timing using explicit transactions, modern sequences, and the exact blocking handshake.</p></div><div class="sr-dut">Sync FIFO driven by sequence → sequencer → driver</div><span class="sr-tag ready">Live · XSIM</span><span class="sr-prog" data-stage-codes="02.01,02.02,02.03,02.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a><a class="stage-row" href="stage-03/passive-monitor-clocking/index.html"><span class="sr-num">03</span><div class="sr-main"><h3>Decoupled Checking &amp; Closure</h3><p>Observe pins passively, route transactions through unified TLM rules, check against a reference model, and close functional coverage.</p></div><div class="sr-dut">Monitor + TLM analysis + reference scoreboard + coverage</div><span class="sr-tag ready">Live · XSIM</span><span class="sr-prog" data-stage-codes="03.01,03.02,03.03,03.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a><a class="stage-row" href="stage-04/reusable-agents/index.html"><span class="sr-num">04</span><div class="sr-main"><h3>Packaging for Reuse</h3><p>Encapsulate components into SoC-survivable agents configured by typed objects and overridden safely via the factory.</p></div><div class="sr-dut">Reusable Active/Passive FIFO agent + config object + overrides</div><span class="sr-tag ready">Live · XSIM</span><span class="sr-prog" data-stage-codes="04.01,04.02,04.03,04.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a><a class="stage-row" href="stage-05/virtual-sequences-arbitration/index.html"><span class="sr-num">05</span><div class="sr-main"><h3>Real-Chip Verification Complexity</h3><p>Coordinate multi-interface traffic, choose callbacks vs. overrides accurately, survive mid-sim resets, and integrate SVA.</p></div><div class="sr-dut">Multi-agent FIFO push/pop + callbacks + reset + SVA</div><span class="sr-tag ready">Live · XSIM</span><span class="sr-prog" data-stage-codes="05.01,05.02,05.03,05.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a><a class="stage-row" href="stage-06/ral-model-fifo-csr/index.html"><span class="sr-num">06</span><div class="sr-main"><h3>Register Abstraction Layer (RAL)</h3><p>Activate the Sync FIFO CSR ports with a complete register model, adapter, predictor, mirroring, and built-in sequences.</p></div><div class="sr-dut">Sync FIFO CSR block active · full RAL model wired</div><span class="sr-tag">Phase 4</span><span class="sr-prog" data-stage-codes="06.01,06.02,06.03,06.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a><a class="stage-row" href="stage-07/factory-and-resource-internals/index.html"><span class="sr-num">07</span><div class="sr-main"><h3>Under the Hood &amp; Production Discipline</h3><p>Read the real UVM base class mechanics, hunt simulation bottlenecks and memory leaks, and close verification rigorously.</p></div><div class="sr-dut">Full regression, profiling &amp; coverage closure</div><span class="sr-tag">Phase 4</span><span class="sr-prog" data-stage-codes="07.01,07.02,07.03,07.04"><strong>0/4</strong> done</span><span class="sr-arrow"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="13 6 19 12 13 18"/></svg></span></a></div>
+  </section>
+</div></main>
+  <div class="modal-backdrop" id="search-modal" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="search-modal">
+    <div class="search-input-row">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="search-input" type="search" placeholder="Search 32 lessons, tags, scraped topics, debug labs..." autocomplete="off" />
+      <button class="search-esc" id="search-esc" type="button">ESC</button>
+    </div>
+    <div class="search-results" id="search-results"></div>
+    <div class="search-footer"><span>Arrow keys · Enter · Esc</span><span>[ / ] or Alt+←/→ navigate lessons</span></div>
+  </div>
+</div>
+<div class="evo-backdrop" id="evo-backdrop"></div>
+<aside class="evo-drawer" id="evo-drawer" aria-label="DUT Evolution Diff Drawer">
+  <div class="evo-head">
+    <h2>Sync FIFO Testbench Evolution</h2>
+    <button class="tb-btn tb-icon-btn" id="evo-close" type="button" aria-label="Close drawer"><svg class="ico ico-xs" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="evo-stage-strip" id="evo-stages"></div>
+  <div class="evo-body">
+    <div class="evo-tree" id="evo-tree"></div>
+    <div class="evo-diff-view" id="evo-diff-view"></div>
+  </div>
+</aside>
+  <script src="assets/search-index.js?v=wb8"></script>
+  <script src="assets/workbench.js?v=wb8"></script>
+  <script src="assets/vivado-workbench.js?v=wb8"></script>
+</body>
+</html>

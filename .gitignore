@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+site_archive/
+data/
+.env
+*.vcd
+*.log
+*.jou
+*.pb
+*.wdb
+xsim.dir/
+.Xil/

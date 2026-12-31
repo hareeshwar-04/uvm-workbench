@@ -1,0 +1,161 @@
+{
+  "stages": [
+    {
+      "num": "00",
+      "summary": "No DUT driven yet \u2014 architecture, reporting macros, verbosity, cmdline tag, and report catcher.",
+      "files": [
+        {
+          "path": "stage00_tb.sv",
+          "status": "add",
+          "snippet": "+ `include \"uvm_macros.svh\"\n+ package stage00_pkg;\n+   import uvm_pkg::*;\n+ \n+   class expected_demoter extends uvm_report_catcher;\n+     `uvm_object_utils(expected_demoter)\n+ \n+     function new(string name = \"expected_demoter\");\n+       super.new(name);\n+     endfunction\n+ \n+     virtual function action_e catch();\n+       if (get_severity() == UVM_ERROR && get_id() == \"NEG_TEST\") begin\n+         set_severity(UVM_INFO);\n+         set_message({\"[DEMOTED] \", get_message()});\n+       end\n+       return THROW;\n+     endfunction\n+   endclass\n+ \n+   class vis_test extends uvm_test;\n+     `uvm_component_utils(vis_test)\n+ \n+     function new(string name = \"vis_test\", uvm_component parent = null);\n+       super.new(name, parent);\n+     endfunction\n+ \n+     task run_phase(uvm_phase phase);\n+       uvm_cmdline_processor clp = uvm_cmdline_processor::get_inst();\n+       expected_demoter catcher  = expected_demoter::type_id::create(\"catcher\");\n+       string tag = \"default\";\n+ \n+       phase.raise_objection(this);\n+       void'(clp.get_arg_value(\"+RUN_TAG=\", tag));\n+ \n+       `uvm_info(\"STAGE00\", $sformatf(\"Run tag: %s\", tag), UVM_LOW)\n+       `uvm_info(\"STAGE00\", \"Medium verbosity trace\", UVM_MEDIUM)\n+       `uvm_info(\"STAGE00\", \"High verbosity trace\", UVM_HIGH)\n+ \n+       uvm_report_cb::add(null, catcher);\n+       `uvm_error(\"NEG_TEST\", \"Simulated negative-test condition\")\n+       `uvm_info(\"STAGE00\", \"Visibility checks complete\", UVM_LOW)\n+       phase.drop_objection(this);\n+     endtask\n+   endclass\n+ endpackage\n+ \n+ module tb_top;\n+   import uvm_pkg::*;\n+   import stage00_pkg::*;\n+   initial run_test(\"vis_test\");\n+ endmodule"
+        }
+      ]
+    },
+    {
+      "num": "01",
+      "summary": "Frozen Sync FIFO RTL instantiated (CSR idle) + fifo_if + stage01_pkg + tb_top with VCD dump (7/7 checks passed, 135 ns).",
+      "files": [
+        {
+          "path": "rtl/sync_fifo.sv",
+          "status": "add",
+          "snippet": "+ // ============================================================================\n+ // Module      : sync_fifo\n+ // File        : workbench/rtl/sync_fifo.sv\n+ // Status      : FROZEN INTERFACE & TIMING CONTRACT (Stages 01-06)\n+ //\n+ // Parameters:\n+ //   DATA_W    : Data payload width in bits (default 8).\n+ //   DEPTH     : Number of entries; must be a power of 2 >= 2 (default 16).\n+ //   ADDR_W    : $clog2(DEPTH) pointer width.\n+ //   CNT_W     : $clog2(DEPTH) + 1 occupancy counter width (0..DEPTH).\n+ //\n+ // Reset Policy:\n+ //   - Synchronous, active-low `rst_n` sampled on `posedge clk`.\n+ //   - Clears `wr_ptr`, `rd_ptr`, `count`, `csr_rdata`, sticky error flags.\n+ //   - Resets `csr_en` to 1'b1 (FIFO enabled out of reset) and `csr_watermark`\n+ //     to DEPTH/2.\n+ //\n+ // Push / Pop Valid-Ready Handshake (FWFT, zero combinational loops):\n+ //   - Push side : `push_ready` = `csr_en && !full`.\n+ //                 NOTE: When `full`, `push_ready` stays 0 even if `pop_ready`\n+ //                 is asserted on the same cycle (no combinational loop).\n+ //                 A push commits on `posedge clk` iff\n+ //                 `rst_n && push_valid && push_ready`.\n+ //   - Pop side  : First-Word Fall-Through (FWFT).\n+ //                 `pop_valid` = `csr_en && !empty`.\n+ //                 `pop_data`  = `mem[rd_ptr]` (0-cycle read latency once the\n+ //                 word has been written into `mem`).\n+ //                 A pop commits on `posedge clk` iff\n+ //                 `rst_n && pop_valid && pop_ready`.\n+ //   - Simultaneous push + pop:\n+ //       * Mid-depth (!full && !empty, csr_en=1): Both commit on `posedge clk`;\n+ //         `wr_ptr` and `rd_ptr` advance; `count` is unchanged.\n+ //       * When full  (count == DEPTH): Only pop commits; `count` -> DEPTH-1;\n+ //         `push_ready` asserts on the following cycle.\n+ //       * When empty (count == 0)    : Only push commits; `count` -> 1;\n+ //         `pop_valid` asserts and `pop_data` drives the new word next cycle.\n+ //\n+ // CSR Register Map (active in Stage 06; tie csr_wr=0, csr_rd=0, csr_addr=0,\n+ //                   csr_wdata=0 in Stages 01-05):\n+ //   Synchronous 1-cycle read (`csr_rdata` updates on `posedge clk` on `csr_rd`).\n+ //   Byte offsets (4-byte aligned, bits [3:0]):\n+ //     0x0 CTRL      (RW, rst 0x0000_0001)\n+ //                   [0]    en      (RW, rst 1)  : Enable push/pop handshakes.\n+ //                   [1]    sw_clr  (W1P, reads 0): Flush pointers & count.\n+ //                   [31:2] rsvd    (RO, 0)\n+ //     0x4 STATUS    (RO/W1C, rst 0x0000_0002)\n+ //                   [0]    full             (RO)\n+ //                   [1]    empty            (RO, rst 1)\n+ //                   [2]    almost_full      (RO, count >= watermark)\n+ //                   [3]    overflow_sticky  (W1C, latched on push_valid & full)\n+ //                   [4]    underflow_sticky (W1C, latched on pop_ready & empty)\n+ //                   [15:8] count            (RO, zero-extended occupancy)\n+ //     0x8 WATERMARK (RW, rst DEPTH/2)\n+ //                   [CNT_W-1:0] watermark (RW)\n+ //     0xC VERSION   (RO, rst 0x0001_0000)\n+ //                   [31:16] major = 16'h0001, [15:0] minor = 16'h0000\n+ // ============================================================================\n+ \n+ module sync_fifo #(\n+   parameter int DATA_W = 8,\n+   parameter int DEPTH  = 16,\n+   parameter int ADDR_W = $clog2(DEPTH),\n+   parameter int CNT_W  = ADDR_W + 1\n+ ) (\n+   input  logic              clk,\n+   input  logic              rst_n,\n+ \n+   // Push interface (valid/ready)\n+   input  logic              push_valid,\n+   output logic              push_ready,\n+   input  logic [DATA_W-1:0] push_data,\n+ \n+   // Pop interface (FWFT valid/ready)\n+   output logic              pop_valid,\n+   input  logic              pop_ready,\n+ ... (114 more lines \u2014 see stage bundle)"
+        },
+        {
+          "path": "fifo_if.sv",
+          "status": "add",
+          "snippet": "+ interface fifo_if #(\n+   parameter int DATA_W = 8,\n+   parameter int DEPTH  = 16,\n+   parameter int CNT_W  = $clog2(DEPTH) + 1\n+ ) (\n+   input logic clk\n+ );\n+   logic              rst_n;\n+   logic              push_valid;\n+   logic              push_ready;\n+   logic [DATA_W-1:0] push_data;\n+   logic              pop_valid;\n+   logic              pop_ready;\n+   logic [DATA_W-1:0] pop_data;\n+   logic              full;\n+   logic              empty;\n+   logic [CNT_W-1:0]  count;\n+ \n+   // CSR signals (tied idle in Stages 01-05; active in Stage 06 RAL)\n+   logic              csr_wr;\n+   logic              csr_rd;\n+   logic [3:0]        csr_addr;\n+   logic [31:0]       csr_wdata;\n+   logic [31:0]       csr_rdata;\n+ endinterface"
+        },
+        {
+          "path": "stage01_pkg.sv",
+          "status": "add",
+          "snippet": "+ `include \"uvm_macros.svh\"\n+ package stage01_pkg;\n+   import uvm_pkg::*;\n+ \n+   class fifo_env extends uvm_env;\n+     `uvm_component_utils(fifo_env)\n+ \n+     function new(string name = \"fifo_env\", uvm_component parent = null);\n+       super.new(name, parent);\n+     endfunction\n+ \n+     function void build_phase(uvm_phase phase);\n+       super.build_phase(phase);\n+       `uvm_info(\"ENV\", \"build_phase (top-down)\", UVM_LOW)\n+     endfunction\n+ \n+     function void connect_phase(uvm_phase phase);\n+       super.connect_phase(phase);\n+       `uvm_info(\"ENV\", \"connect_phase (bottom-up)\", UVM_LOW)\n+     endfunction\n+   endclass\n+ \n+   class fifo_live_test extends uvm_test;\n+     `uvm_component_utils(fifo_live_test)\n+ \n+     fifo_env       env;\n+     virtual fifo_if vif;\n+     int            checks_passed;\n+ \n+     function new(string name = \"fifo_live_test\", uvm_component parent = null);\n+       super.new(name, parent);\n+       checks_passed = 0;\n+     endfunction\n+ \n+     function void build_phase(uvm_phase phase);\n+       super.build_phase(phase);\n+       env = fifo_env::type_id::create(\"env\", this);\n+       if (!uvm_config_db#(virtual fifo_if)::get(this, \"\", \"vif\", vif)) begin\n+         `uvm_fatal(\"NO_VIF\", \"Virtual interface 'vif' missing from config_db\")\n+       end\n+       `uvm_info(\"TEST\", \"build_phase complete; vif retrieved\", UVM_LOW)\n+     endfunction\n+ \n+     task automatic apply_reset();\n+       vif.rst_n      <= 1'b0;\n+       vif.push_valid <= 1'b0;\n+       vif.push_data  <= 8'h00;\n+       vif.pop_ready  <= 1'b0;\n+       // Tie CSR ports idle cleanly in Stages 01-05\n+       vif.csr_wr     <= 1'b0;\n+       vif.csr_rd     <= 1'b0;\n+       vif.csr_addr   <= 4'h0;\n+       vif.csr_wdata  <= 32'h0;\n+       repeat (3) @(posedge vif.clk);\n+       vif.rst_n <= 1'b1;\n+       @(posedge vif.clk);\n+       if (!vif.empty || vif.full || vif.count !== 5'd0) begin\n+         `uvm_error(\"RST_CHK\", $sformatf(\"Bad reset state: empty=%0b full=%0b count=%0d\",\n+                                          vif.empty, vif.full, vif.count))\n+       end else begin\n+         checks_passed++;\n+         `uvm_info(\"RST\", \"Reset verified: empty=1 full=0 count=0\", UVM_LOW)\n+       end\n+     endtask\n+ \n+     task automatic push_byte(input logic [7:0] val);\n+       vif.push_data  <= val;\n+       vif.push_valid <= 1'b1;\n+       @(posedge vif.clk);\n+       while (!vif.push_ready) @(posedge vif.clk);\n+       `uvm_info(\"PUSH\", $sformatf(\"Committed 0x%02h (pre-count=%0d)\", val, vif.count), UVM_LOW)\n+       vif.push_valid <= 1'b0;\n+     endtask\n+ \n+     task automatic pop_expect(input logic [7:0] exp_val);\n+       logic [7:0] got;\n+       vif.pop_ready <= 1'b1;\n+       @(posedge vif.clk);\n+       while (!vif.pop_valid) @(posedge vif.clk);\n+       got = vif.pop_data;\n+ ... (62 more lines \u2014 see stage bundle)"
+        },
+        {
+          "path": "tb_top.sv",
+          "status": "add",
+          "snippet": "+ module tb_top;\n+   import uvm_pkg::*;\n+   import stage01_pkg::*;\n+ \n+   logic clk = 1'b0;\n+   always #5 clk = ~clk;\n+ \n+   fifo_if #(.DATA_W(8), .DEPTH(16)) vif (.clk(clk));\n+ \n+   sync_fifo #(.DATA_W(8), .DEPTH(16)) dut (\n+     .clk        (clk),\n+     .rst_n      (vif.rst_n),\n+     .push_valid (vif.push_valid),\n+     .push_ready (vif.push_ready),\n+     .push_data  (vif.push_data),\n+     .pop_valid  (vif.pop_valid),\n+     .pop_ready  (vif.pop_ready),\n+     .pop_data   (vif.pop_data),\n+     .full       (vif.full),\n+     .empty      (vif.empty),\n+     .count      (vif.count),\n+     .csr_wr     (vif.csr_wr),\n+     .csr_rd     (vif.csr_rd),\n+     .csr_addr   (vif.csr_addr),\n+     .csr_wdata  (vif.csr_wdata),\n+     .csr_rdata  (vif.csr_rdata)\n+   );\n+ \n+   initial begin\n+     $dumpfile(\"dump.vcd\");\n+     $dumpvars(0, tb_top);\n+     uvm_config_db#(virtual fifo_if)::set(null, \"uvm_test_top\", \"vif\", vif);\n+     run_test(\"fifo_live_test\");\n+   end\n+ endmodule"
+        }
+      ]
+    },
+    {
+      "num": "02",
+      "summary": "Stimulus engine added: clocking block drv_cb in fifo_if.sv, explicit fifo_txn hooks, sequences, fifo_driver w/ backpressure, tb_top updated. sync_fifo.sv frozen.",
+      "files": [
+        {
+          "path": "rtl/sync_fifo.sv",
+          "status": "same",
+          "snippet": "// Frozen contract \u2014 zero changes (SHA-256 unchanged from Stage 01)."
+        },
+        {
+          "path": "fifo_if.sv",
+          "status": "mod",
+          "snippet": "+ // Added race-free driver clocking block:\n+ clocking drv_cb @(posedge clk);\n+   default input #1step output #1;\n+   output rst_n, push_valid, push_data, pop_ready;\n+   output csr_wr, csr_rd, csr_addr, csr_wdata;\n+   input  push_ready, pop_valid, pop_data, full, empty, count, csr_rdata;\n+ endclocking"
+        },
+        {
+          "path": "stage02_pkg.sv",
+          "status": "add",
+          "snippet": "+ `include \"uvm_macros.svh\"\n+ package stage02_pkg;\n+   import uvm_pkg::*;\n+ \n+   typedef enum bit [1:0] {\n+     OP_PUSH     = 2'b00,\n+     OP_POP      = 2'b01,\n+     OP_PUSH_POP = 2'b10,\n+     OP_IDLE     = 2'b11\n+   } fifo_op_e;\n+ \n+   // -------------------------------------------------------------------------\n+   // Transaction: explicit manual do_copy / do_compare / do_print (NO field macros)\n+   // -------------------------------------------------------------------------\n+   class fifo_txn extends uvm_sequence_item;\n+     rand fifo_op_e     op;\n+     rand logic [7:0]   data;\n+     rand int unsigned  idle_cycles;\n+ \n+     // Non-randomized response fields populated by driver\n+     logic [7:0]        pop_data;\n+     bit                push_ok;\n+     bit                pop_ok;\n+     int unsigned       wait_cycles;\n+ \n+     constraint c_idle { idle_cycles inside {[0:2]}; }\n+     constraint c_op_dist {\n+       op dist {\n+         OP_PUSH     := 35,\n+         OP_POP      := 30,\n+         OP_PUSH_POP := 25,\n+         OP_IDLE     := 10\n+       };\n+     }\n+     constraint c_data_bounds {\n+       data dist {\n+         8'h00           := 5,\n+         8'hFF           := 5,\n+         [8'h01:8'hFE]   := 90\n+       };\n+     }\n+ \n+     `uvm_object_utils(fifo_txn)\n+ \n+     function new(string name = \"fifo_txn\");\n+       super.new(name);\n+       pop_data    = 8'h00;\n+       push_ok     = 1'b0;\n+       pop_ok      = 1'b0;\n+       wait_cycles = 0;\n+     endfunction\n+ \n+     virtual function string convert2string();\n+       return $sformatf(\"op=%s data=0x%02h idle=%0d pop=0x%02h wait=%0d\",\n+                        op.name(), data, idle_cycles, pop_data, wait_cycles);\n+     endfunction\n+ \n+     virtual function void do_copy(uvm_object rhs);\n+       fifo_txn rhs_;\n+       super.do_copy(rhs);\n+       if (!$cast(rhs_, rhs)) begin\n+         `uvm_fatal(\"CAST\", \"fifo_txn::do_copy cast failed\")\n+       end\n+       this.op          = rhs_.op;\n+       this.data        = rhs_.data;\n+       this.idle_cycles = rhs_.idle_cycles;\n+       this.pop_data    = rhs_.pop_data;\n+       this.push_ok     = rhs_.push_ok;\n+       this.pop_ok      = rhs_.pop_ok;\n+       this.wait_cycles = rhs_.wait_cycles;\n+     endfunction\n+ \n+     virtual function bit do_compare(uvm_object rhs, uvm_comparer comparer);\n+       fifo_txn rhs_;\n+       if (!$cast(rhs_, rhs)) return 1'b0;\n+       return super.do_compare(rhs, comparer) &&\n+              (this.op          === rhs_.op)          &&\n+              (this.data        === rhs_.data)        &&\n+              (this.idle_cycles === rhs_.idle_cycles) &&\n+              (this.pop_data    === rhs_.pop_data)    &&\n+              (this.push_ok     === rhs_.push_ok)     &&\n+              (this.pop_ok      === rhs_.pop_ok)      &&\n+              (this.wait_cycles === rhs_.wait_cycles);\n+     endfunction\n+ \n+     virtual function void do_print(uvm_printer printer);\n+       super.do_print(printer);\n+       printer.print_string(\"op\", op.name());\n+       printer.print_field_int(\"data\",        data,        8,  UVM_HEX);\n+       printer.print_field_int(\"idle_cycles\", idle_cycles, 32, UVM_DEC);\n+       printer.print_field_int(\"pop_data\",    pop_data,    8,  UVM_HEX);\n+       printer.print_field_int(\"wait_cycles\", wait_cycles, 32, UVM_DEC);\n+     endfunction\n+   endclass\n+ \n+ ... (266 more lines \u2014 see stage bundle)"
+        },
+        {
+          "path": "tb_top.sv",
+          "status": "mod",
+          "snippet": "- import stage01_pkg::*;\n+ import stage02_pkg::*;\n- uvm_config_db#(virtual fifo_if)::set(null, \"uvm_test_top\", \"vif\", vif);\n+ uvm_config_db#(virtual fifo_if)::set(null, \"uvm_test_top.drv\", \"vif\", vif);\n- run_test(\"fifo_live_test\");\n+ run_test(\"fifo_stim_test\");"
+        }
+      ]
+    },
+    {
+      "num": "03",
+      "summary": "Decoupled checking & closure: input-only mon_cb in fifo_if.sv, passive fifo_monitor, one-to-many analysis fan-out, FWFT golden scoreboard, covergroup subscriber, and 20ns drain time. sync_fifo.sv frozen.",
+      "files": [
+        {
+          "path": "rtl/sync_fifo.sv",
+          "status": "same",
+          "snippet": "// Frozen contract \u2014 zero changes (SHA-256 unchanged from Stage 01)."
+        },
+        {
+          "path": "fifo_if.sv",
+          "status": "mod",
+          "snippet": "+ // Passive monitor clocking block: input-only pre-edge sampling\n+ clocking mon_cb @(posedge clk);\n+   default input #1step;\n+   input rst_n, push_valid, push_ready, push_data;\n+   input pop_valid, pop_ready, pop_data;\n+   input full, empty, count;\n+ endclocking"
+        },
+        {
+          "path": "stage03_pkg.sv",
+          "status": "add",
+          "snippet": "+ `include \"uvm_macros.svh\"\n+ package stage03_pkg;\n+   import uvm_pkg::*;\n+ \n+   typedef enum bit [1:0] {\n+     OP_PUSH     = 2'b00,\n+     OP_POP      = 2'b01,\n+     OP_PUSH_POP = 2'b10,\n+     OP_IDLE     = 2'b11\n+   } fifo_op_e;\n+ \n+   // -------------------------------------------------------------------------\n+   // Transaction (explicit do_* hooks, zero field macros)\n+   // -------------------------------------------------------------------------\n+   class fifo_txn extends uvm_sequence_item;\n+     rand fifo_op_e    op;\n+     rand logic [7:0]  data;\n+     rand int unsigned idle_cycles;\n+ \n+     // Observed / response metadata\n+     logic [7:0]       pop_data;\n+     bit               full_seen;\n+     bit               empty_seen;\n+     bit               push_ok;\n+     bit               pop_ok;\n+ \n+     constraint c_idle { idle_cycles inside {[0:1]}; }\n+     constraint c_data_bounds {\n+       data dist {\n+         8'h00         := 10,\n+         8'hFF         := 10,\n+         [8'h01:8'h7F] := 40,\n+         [8'h80:8'hFE] := 40\n+       };\n+     }\n+ \n+     `uvm_object_utils(fifo_txn)\n+ \n+     function new(string name = \"fifo_txn\");\n+       super.new(name);\n+       pop_data   = 8'h00;\n+       full_seen  = 1'b0;\n+       empty_seen = 1'b0;\n+       push_ok    = 1'b0;\n+       pop_ok     = 1'b0;\n+     endfunction\n+ \n+     virtual function string convert2string();\n+       return $sformatf(\"op=%s push=0x%02h pop=0x%02h full=%0b empty=%0b\",\n+                        op.name(), data, pop_data, full_seen, empty_seen);\n+     endfunction\n+ \n+     virtual function void do_copy(uvm_object rhs);\n+       fifo_txn rhs_;\n+       super.do_copy(rhs);\n+       if (!$cast(rhs_, rhs)) `uvm_fatal(\"CAST\", \"fifo_txn::do_copy cast failed\")\n+       this.op          = rhs_.op;\n+       this.data        = rhs_.data;\n+       this.idle_cycles = rhs_.idle_cycles;\n+       this.pop_data    = rhs_.pop_data;\n+       this.full_seen   = rhs_.full_seen;\n+       this.empty_seen  = rhs_.empty_seen;\n+       this.push_ok     = rhs_.push_ok;\n+       this.pop_ok      = rhs_.pop_ok;\n+     endfunction\n+ \n+     virtual function bit do_compare(uvm_object rhs, uvm_comparer comparer);\n+       fifo_txn rhs_;\n+       if (!$cast(rhs_, rhs)) return 1'b0;\n+       return super.do_compare(rhs, comparer) &&\n+              (this.op          === rhs_.op)          &&\n+              (this.data        === rhs_.data)        &&\n+              (this.idle_cycles === rhs_.idle_cycles) &&\n+              (this.pop_data    === rhs_.pop_data)    &&\n+              (this.full_seen   === rhs_.full_seen)   &&\n+              (this.empty_seen  === rhs_.empty_seen)  &&\n+              (this.push_ok     === rhs_.push_ok)     &&\n+              (this.pop_ok      === rhs_.pop_ok);\n+     endfunction\n+   endclass\n+ \n+   typedef uvm_sequencer #(fifo_txn) fifo_sequencer;\n+ \n+   // -------------------------------------------------------------------------\n+   // Sequences (explicit create -> start_item -> checked randomize -> finish_item)\n+   // No aborted pushes: fill to DEPTH=16, run push+pop bursts, then drain to 0.\n+   // -------------------------------------------------------------------------\n+   class fifo_directed_push_seq extends uvm_sequence #(fifo_txn);\n+     logic [7:0] vals[$];\n+     `uvm_object_utils(fifo_directed_push_seq)\n+ \n+     function new(string name = \"fifo_directed_push_seq\");\n+       super.new(name);\n+     endfunction\n+ \n+     task body();\n+       fifo_txn req, rsp;\n+       foreach (vals[i]) begin\n+         req = fifo_txn::type_id::create($sformatf(\"dpush_%0d\", i));\n+         start_item(req);\n+ ... (403 more lines \u2014 see stage bundle)"
+        },
+        {
+          "path": "tb_top.sv",
+          "status": "mod",
+          "snippet": "- import stage02_pkg::*;\n+ import stage03_pkg::*;\n- uvm_config_db#(virtual fifo_if)::set(null, \"uvm_test_top.drv\", \"vif\", vif);\n+ uvm_config_db#(virtual fifo_if)::set(null, \"uvm_test_top.env.*\", \"vif\", vif);\n- run_test(\"fifo_stim_test\");\n+ run_test(\"fifo_check_test\");"
+        }
+      ]
+    },
+    {
+      "num": "04",
+      "summary": "Packaging for reuse: fifo_agent (UVM_ACTIVE/UVM_PASSIVE + ap wrapper), typed fifo_agent_cfg/fifo_env_cfg objects, and 3 tests compiled once (fifo_base_test, fifo_override_test, fifo_passive_test). sync_fifo.sv frozen.",
+      "files": [
+        {
+          "path": "rtl/sync_fifo.sv",
+          "status": "same",
+          "snippet": "// Frozen contract \u2014 zero changes (SHA-256 unchanged from Stage 01)."
+        },
+        {
+          "path": "fifo_if.sv",
+          "status": "same",
+          "snippet": "// Unchanged from Stage 03 (drv_cb + input-only mon_cb)."
+        },
+        {
+          "path": "stage04_pkg.sv",
+          "status": "add",
+          "snippet": "+ `include \"uvm_macros.svh\"\n+ package stage04_pkg;\n+   import uvm_pkg::*;\n+ \n+   typedef enum bit [1:0] {\n+     OP_PUSH     = 2'b00,\n+     OP_POP      = 2'b01,\n+     OP_PUSH_POP = 2'b10,\n+     OP_IDLE     = 2'b11\n+   } fifo_op_e;\n+ \n+   // -------------------------------------------------------------------------\n+   // Base Transaction (explicit do_* hooks, zero field macros)\n+   // -------------------------------------------------------------------------\n+   class fifo_txn extends uvm_sequence_item;\n+     rand fifo_op_e    op;\n+     rand logic [7:0]  data;\n+     rand int unsigned idle_cycles;\n+ \n+     logic [7:0]       pop_data;\n+     bit               full_seen;\n+     bit               empty_seen;\n+     bit               push_ok;\n+     bit               pop_ok;\n+ \n+     constraint c_idle { idle_cycles inside {[0:1]}; }\n+     constraint c_data_bounds {\n+       data dist {\n+         8'h00         := 20,\n+         8'hFF         := 20,\n+         [8'h01:8'h7F] := 30,\n+         [8'h80:8'hFE] := 30\n+       };\n+     }\n+ \n+     `uvm_object_utils(fifo_txn)\n+ \n+     function new(string name = \"fifo_txn\");\n+       super.new(name);\n+       pop_data   = 8'h00;\n+       full_seen  = 1'b0;\n+       empty_seen = 1'b0;\n+       push_ok    = 1'b0;\n+       pop_ok     = 1'b0;\n+     endfunction\n+ \n+     virtual function string convert2string();\n+       return $sformatf(\"op=%s push=0x%02h pop=0x%02h full=%0b empty=%0b\",\n+                        op.name(), data, pop_data, full_seen, empty_seen);\n+     endfunction\n+ \n+     virtual function void do_copy(uvm_object rhs);\n+       fifo_txn rhs_;\n+       super.do_copy(rhs);\n+       if (!$cast(rhs_, rhs)) `uvm_fatal(\"CAST\", \"fifo_txn::do_copy cast failed\")\n+       this.op          = rhs_.op;\n+       this.data        = rhs_.data;\n+       this.idle_cycles = rhs_.idle_cycles;\n+       this.pop_data    = rhs_.pop_data;\n+       this.full_seen   = rhs_.full_seen;\n+       this.empty_seen  = rhs_.empty_seen;\n+       this.push_ok     = rhs_.push_ok;\n+       this.pop_ok      = rhs_.pop_ok;\n+     endfunction\n+ \n+     virtual function bit do_compare(uvm_object rhs, uvm_comparer comparer);\n+       fifo_txn rhs_;\n+       if (!$cast(rhs_, rhs)) return 1'b0;\n+       return super.do_compare(rhs, comparer) &&\n+              (this.op          === rhs_.op)          &&\n+              (this.data        === rhs_.data)        &&\n+              (this.idle_cycles === rhs_.idle_cycles) &&\n+              (this.pop_data    === rhs_.pop_data)    &&\n+              (this.full_seen   === rhs_.full_seen)   &&\n+              (this.empty_seen  === rhs_.empty_seen)  &&\n+              (this.push_ok     === rhs_.push_ok)     &&\n+              (this.pop_ok      === rhs_.pop_ok);\n+     endfunction\n+ \n+     virtual function void do_print(uvm_printer printer);\n+       super.do_print(printer);\n+       printer.print_string(\"op\", op.name());\n+       printer.print_field(\"data\", data, 8, UVM_HEX);\n+       printer.print_field(\"pop_data\", pop_data, 8, UVM_HEX);\n+     endfunction\n+   endclass\n+ \n+   // -------------------------------------------------------------------------\n+   // Derived Transaction for Factory Type Override (zero edits to env/agent/seq)\n+   // Overrides c_data_bounds cleanly so every created item carries corner bytes.\n+   // -------------------------------------------------------------------------\n+   class fifo_corner_txn extends fifo_txn;\n+     `uvm_object_utils(fifo_corner_txn)\n+ \n+     constraint c_data_bounds {\n+       data dist {\n+         8'h00 := 25,\n+         8'h5A := 25,\n+         8'hA5 := 25,\n+         8'hFF := 25\n+ ... (532 more lines \u2014 see stage bundle)"
+        },
+        {
+          "path": "tb_top.sv",
+          "status": "mod",
+          "snippet": "- import stage03_pkg::*;\n+ import stage04_pkg::*;\n- uvm_config_db#(virtual fifo_if)::set(null, \"uvm_test_top.env.*\", \"vif\", vif);\n+ uvm_config_db#(virtual fifo_if)::set(null, \"uvm_test_top\", \"vif\", vif);\n- run_test(\"fifo_check_test\");\n+ run_test(\"fifo_base_test\");"
+        }
+      ]
+    },
+    {
+      "num": "05",
+      "summary": "Real-chip complexity: independent rst_agent + fifo_agent, explicit-handle virtual sequence, uvm_callbacks stall injector, uvm_event sync, mid-sim reset flush (analysis FIFO + golden queue), and 5 concurrent SVAs in fifo_if.sv. sync_fifo.sv frozen.",
+      "files": [
+        {
+          "path": "rtl/sync_fifo.sv",
+          "status": "same",
+          "snippet": "// Frozen contract \u2014 zero changes (SHA-256 unchanged from Stage 01)."
+        },
+        {
+          "path": "fifo_if.sv",
+          "status": "mod",
+          "snippet": "+ // Dedicated rst_cb + drv_cb.rst_n switched to input (no multi-driver)\n+ // 5 concurrent SVAs routed into `uvm_error:\n+ //   a_no_full_and_empty, a_count_bounds, a_pop_valid_fwft,\n+ //   a_rst_clears_state, a_push_valid_stable"
+        },
+        {
+          "path": "stage05_pkg.sv",
+          "status": "add",
+          "snippet": "+ `include \"uvm_macros.svh\"\n+ package stage05_pkg;\n+   import uvm_pkg::*;\n+ \n+   typedef enum bit [1:0] {\n+     OP_PUSH     = 2'b00,\n+     OP_POP      = 2'b01,\n+     OP_PUSH_POP = 2'b10,\n+     OP_IDLE     = 2'b11\n+   } fifo_op_e;\n+ \n+   // -------------------------------------------------------------------------\n+   // Reset Agent (second independent agent owning rst_n exclusively)\n+   // -------------------------------------------------------------------------\n+   class rst_txn extends uvm_sequence_item;\n+     rand int unsigned low_cycles;\n+     rand int unsigned post_idle_cycles;\n+ \n+     constraint c_rst {\n+       low_cycles       inside {[3:5]};\n+       post_idle_cycles inside {[1:2]};\n+     }\n+ \n+     `uvm_object_utils(rst_txn)\n+ \n+     function new(string name = \"rst_txn\");\n+       super.new(name);\n+     endfunction\n+   endclass\n+ \n+   typedef uvm_sequencer #(rst_txn) rst_sequencer;\n+ \n+   class rst_seq extends uvm_sequence #(rst_txn);\n+     int unsigned low_n  = 4;\n+     int unsigned idle_n = 2;\n+     `uvm_object_utils(rst_seq)\n+ \n+     function new(string name = \"rst_seq\");\n+       super.new(name);\n+     endfunction\n+ \n+     task body();\n+       rst_txn req;\n+       req = rst_txn::type_id::create(\"rst_req\");\n+       start_item(req);\n+       if (!req.randomize() with { low_cycles == low_n; post_idle_cycles == idle_n; }) begin\n+         `uvm_fatal(\"RAND\", \"rst_seq randomize failed\")\n+       end\n+       finish_item(req);\n+     endtask\n+   endclass\n+ \n+   class rst_cfg extends uvm_object;\n+     `uvm_object_utils(rst_cfg)\n+     virtual fifo_if vif;\n+     function new(string name = \"rst_cfg\");\n+       super.new(name);\n+     endfunction\n+   endclass\n+ \n+   class rst_driver extends uvm_driver #(rst_txn);\n+     `uvm_component_utils(rst_driver)\n+ \n+     rst_cfg         cfg;\n+     virtual fifo_if vif;\n+ \n+     function new(string name = \"rst_driver\", uvm_component parent = null);\n+       super.new(name, parent);\n+     endfunction\n+ \n+     function void build_phase(uvm_phase phase);\n+       super.build_phase(phase);\n+       if (!uvm_config_db#(rst_cfg)::get(this, \"\", \"cfg\", cfg) || cfg.vif == null) begin\n+         `uvm_fatal(\"NO_CFG\", \"rst_driver missing valid rst_cfg\")\n+       end\n+       vif = cfg.vif;\n+     endfunction\n+ \n+     task run_phase(uvm_phase phase);\n+       rst_txn req;\n+       // Hold reset LOW from time 0 so DUT never sees an uninitialized edge\n+       vif.rst_n = 1'b0;\n+       forever begin\n+         seq_item_port.get_next_item(req);\n+         `uvm_info(\"RST_DRV\", $sformatf(\"Asserting rst_n LOW for %0d cycles @ %0t\",\n+                                        req.low_cycles, $time), UVM_LOW)\n+         vif.rst_cb.rst_n <= 1'b0;\n+         repeat (req.low_cycles) @(vif.rst_cb);\n+         vif.rst_cb.rst_n <= 1'b1;\n+         repeat (req.post_idle_cycles) @(vif.rst_cb);\n+         `uvm_info(\"RST_DRV\", $sformatf(\"Released rst_n HIGH @ %0t\", $time), UVM_LOW)\n+         seq_item_port.item_done();\n+       end\n+     endtask\n+   endclass\n+ \n+   class rst_agent extends uvm_agent;\n+     `uvm_component_utils(rst_agent)\n+ \n+     rst_cfg       cfg;\n+ ... (755 more lines \u2014 see stage bundle)"
+        },
+        {
+          "path": "tb_top.sv",
+          "status": "mod",
+          "snippet": "- import stage04_pkg::*;\n+ import stage05_pkg::*;\n- run_test(\"fifo_base_test\");\n+ run_test(\"fifo_reset_test\");"
+        }
+      ]
+    },
+    {
+      "num": "06",
+      "summary": "Scheduled for Phase 4 \u2014 activates the Sync FIFO CSR register map (0x0 CTRL, 0x4 STATUS, 0x8 WATERMARK, 0xC VERSION) with a full RAL model, adapter, and predictor.",
+      "files": [
+        {
+          "path": "rtl/sync_fifo.sv",
+          "status": "same",
+          "snippet": "// Frozen contract \u2014 CSR ports become active in Stage 06."
+        },
+        {
+          "path": "fifo_ral_pkg.sv",
+          "status": "add",
+          "snippet": "+ // Scheduled for Phase 4 (Stage 06)"
+        }
+      ]
+    }
+  ]
+}
